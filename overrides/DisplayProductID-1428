@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>DisplayProductID</key>
+	<integer>5160</integer>
+	<key>DisplayProductName</key>
+	<string>Color LCD</string>
+	<key>DisplayVendorID</key>
+	<integer>5263</integer>
+	<key>IntelXeHiDPI</key>
+	<true/>
+	<key>scale-resolutions</key>
+	<array>
+		<data>
+		AAAPAAAACWAAAAABAIAAAA==
+		</data>
+		<data>
+		AAAOEAAACMgAAAABAIAAAA==
+		</data>
+		<data>
+		AAANIAAACDQAAAABAIAAAA==
+		</data>
+		<data>
+		AAALQAAABwgAAAABAIAAAA==
+		</data>
+		<data>
+		AAAKAAAABkAAAAABAIAAAA==
+		</data>
+		<data>
+		AAAPAAAACWAAAAAJAKAAAA==
+		</data>
+		<data>
+		AAAOEAAACMgAAAAJAKAAAA==
+		</data>
+		<data>
+		AAANIAAACDQAAAAJAKAAAA==
+		</data>
+		<data>
+		AAALQAAABwgAAAAJAKAAAA==
+		</data>
+		<data>
+		AAAKAAAABkAAAAAJAKAAAA==
+		</data>
+	</array>
+	<key>target-default-ppmm</key>
+	<real>10.0699301</real>
+</dict>
+</plist>

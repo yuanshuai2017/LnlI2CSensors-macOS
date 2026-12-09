@@ -1,0 +1,8 @@
+.DS_Store
+out/
+build/
+*.o
+*.dSYM/
+*.kext/
+*.app/
+MacKernelSDK/
