@@ -60,6 +60,7 @@ python3 LnlI2CTouch/build.py
 - `sysctl debug.lnlsensors.info` — 查看 I2C2、BMI323、CM3218、VirtualSMC 与休眠统计
 - `sysctl debug.lnlsensors.accel` / `debug.lnlsensors.als` — 实时重力 (mg) 与光照 (mLux)
 - `sudo sysctl -w debug.lnlsensors.als_scale=8` — 热调黑框玻璃透光倍率（默认 `8`，范围 `1..100`）
+- `sysctl -w debug.lnlsensors.als_min_lux=2` — 热调上报给 VirtualSMC 的暗室最低 lux 下限（默认 `2`，范围 `0..100`，防止捂住传感器或暗室掉到 0% 黑屏）
 - 应急 boot-arg：`-lnlsensors_off`（完全停用）、`-lnlsensors_no_vsmc`（仅关闭 VirtualSMC 原生 ALS 桥接）
 
 ### `LnlI2CTouch.kext`

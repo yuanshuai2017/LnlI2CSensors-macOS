@@ -764,6 +764,7 @@ static LnlI2CSensors *gInst = nullptr;
 static int gEnabled = 1;
 static int gPollMs = 200;    // 5 Hz accel, 1 Hz ALS
 static int gAlsScale = 8;    // Multiplier for behind-tinted-glass CM3218 -> native macOS ALS lux (1..100)
+static int gAlsMinLux = 2;   // Floor lux reported to VirtualSMC ALV0 so covering sensor never drops screen to 0% (0..100)
 
 static int sysctlInfo(struct sysctl_oid *oidp, void *arg1, int arg2, struct sysctl_req *req)
 {
@@ -817,6 +818,16 @@ static int sysctlAlsScale(struct sysctl_oid *oidp, void *arg1, int arg2, struct 
 	return 0;
 }
 
+static int sysctlAlsMinLux(struct sysctl_oid *oidp, void *arg1, int arg2, struct sysctl_req *req)
+{
+	int v = gAlsMinLux;
+	int err = sysctl_handle_int(oidp, &v, 0, req);
+	if (err || !req->newptr) return err;
+	if (v < 0 || v > 100) return EINVAL;
+	gAlsMinLux = v;
+	return 0;
+}
+
 SYSCTL_NODE(_debug, OID_AUTO, lnlsensors, CTLFLAG_RW | CTLFLAG_LOCKED, 0, "Lunar Lake I2C2 sensors");
 SYSCTL_PROC(_debug_lnlsensors, OID_AUTO, info, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
             nullptr, 0, sysctlInfo, "A", "Hardware discovery and status");
@@ -830,6 +841,8 @@ SYSCTL_PROC(_debug_lnlsensors, OID_AUTO, enabled, CTLTYPE_INT | CTLFLAG_RW | CTL
             nullptr, 0, sysctlEnabled, "I", "Enable sensor polling (0/1)");
 SYSCTL_PROC(_debug_lnlsensors, OID_AUTO, als_scale, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_LOCKED,
             nullptr, 0, sysctlAlsScale, "I", "Native VirtualSMC ALS lux multiplier (1..100, default 8)");
+SYSCTL_PROC(_debug_lnlsensors, OID_AUTO, als_min_lux, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_ANYBODY | CTLFLAG_LOCKED,
+            nullptr, 0, sysctlAlsMinLux, "I", "Minimum lux reported to VirtualSMC ALV0 (0..100, default 2)");
 
 int LnlI2CSensors::formatInfo(char *buf, size_t len)
 {
@@ -840,7 +853,7 @@ int LnlI2CSensors::formatInfo(char *buf, size_t len)
 	    "hw=%d comp=0x%08x ver=0x%08x ps0=%d pmcsr=0x%x->0x%x cmd=0x%x rst=0x%x clk=0x%x caps=0x%x "
 	    "timing=%s(%u/%u/%u) pwr=%u susp=%u/%u abrt=0x%x | "
 	    "accel=%d(crs=%u:0x%02x id4=%02x%02x%02x%02x r0f=%02x r75=%02x) addr=0x%02x id=0x%02x(%s) rotm=%d[%d,%d,%d;%d,%d,%d;%d,%d,%d] seq=%u err=%u | "
-	    "als=%d(crs=%u:0x%02x) addr=0x%02x conf=0x%04x seq=%u err=%u vsmc=%d nub=%d scale=%d | scan=%s",
+	    "als=%d(crs=%u:0x%02x) addr=0x%02x conf=0x%04x seq=%u err=%u vsmc=%d nub=%d scale=%d min=%d | scan=%s",
 	    fHwReady ? 1 : 0, fCompType, fRegCompVer, fPs0Called ? 1 : 0,
 	    fPmcsrBefore, fPmcsrAfter, fPciCmd, fRegRst, fRegClk, fRegCaps,
 	    fAcpiTiming ? "SSCN" : "default", fSsHcnt, fSsLcnt, fSdaHold,
@@ -854,7 +867,7 @@ int LnlI2CSensors::formatInfo(char *buf, size_t len)
 	    fRotm[2][0], fRotm[2][1], fRotm[2][2],
 	    fAccelSeq, fAccelErrs,
 	    fAlsFound ? 1 : 0, fAlsCrsCount, lCrs0, fAlsAddr, fAlsConf, fAlsSeq, fAlsErrs,
-	    fVsmcSubmitted ? 1 : 0, fAlsNub ? 1 : 0, gAlsScale,
+	    fVsmcSubmitted ? 1 : 0, fAlsNub ? 1 : 0, gAlsScale, gAlsMinLux,
 	    fScanBuf[0] ? fScanBuf : "-");
 	IOLockUnlock(fLock);
 	return n;
@@ -908,7 +921,9 @@ void LnlI2CSensors::updateSmcLuxLocked()
 		return;
 	}
 	const uint64_t scaled = fAlsMilliLux * (uint64_t)(gAlsScale > 0 ? gAlsScale : 1);
-	fSmcMilliLux = (scaled >= 0xFFFFFFFEull) ? 0xFFFFFFFEu : (uint32_t)scaled;
+	const uint64_t floorMlux = (gAlsMinLux > 0) ? ((uint64_t)gAlsMinLux * 1000ull) : 0ull;
+	const uint64_t clamped = (scaled < floorMlux) ? floorMlux : scaled;
+	fSmcMilliLux = (clamped >= 0xFFFFFFFEull) ? 0xFFFFFFFEu : (uint32_t)clamped;
 }
 
 void LnlI2CSensors::publishAlsNub()
@@ -1091,6 +1106,7 @@ bool LnlI2CSensors::start(IOService *provider)
 	sysctl_register_oid(&sysctl__debug_lnlsensors_poll_ms);
 	sysctl_register_oid(&sysctl__debug_lnlsensors_enabled);
 	sysctl_register_oid(&sysctl__debug_lnlsensors_als_scale);
+	sysctl_register_oid(&sysctl__debug_lnlsensors_als_min_lux);
 
 	registerVsmcAls();
 	scheduleTimer();
@@ -1150,6 +1166,7 @@ void LnlI2CSensors::stop(IOService *provider)
 		OSSafeReleaseNULL(fAlsNub);
 	}
 	if (gInst == this) {
+		sysctl_unregister_oid(&sysctl__debug_lnlsensors_als_min_lux);
 		sysctl_unregister_oid(&sysctl__debug_lnlsensors_als_scale);
 		sysctl_unregister_oid(&sysctl__debug_lnlsensors_enabled);
 		sysctl_unregister_oid(&sysctl__debug_lnlsensors_poll_ms);
